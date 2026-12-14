@@ -1,9 +1,9 @@
 name: Rebuild lists
 
-# Every Monday, and by hand from the Actions tab. Free for public repos.
+# By hand only (Actions tab > Rebuild lists > Run workflow), to keep GitHub
+# Actions use near zero. The usual way is tools/publish_lists.sh on the Mac.
+# The workflow is switched off in Settings; switch it on before running it.
 on:
-  schedule:
-    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,6 @@ jobs:
         run: python3 tools/publish.py
       - name: Publish
         # One commit only, so the repo doesn't grow by megabytes every week.
-        # The push each week also keeps GitHub from pausing this schedule.
         run: |
           git config user.name "One Browser lists"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

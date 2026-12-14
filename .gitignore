@@ -1,0 +1,5 @@
+tools/blocklists/cache/
+build/
+ios/
+android/
+__pycache__/

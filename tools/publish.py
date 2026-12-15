@@ -24,6 +24,14 @@ def run(*cmd: str) -> None:
     subprocess.run(cmd, check=True, cwd=ROOT)
 
 
+def read_switches() -> dict:
+    """switches.json: features the apps should turn off for everyone (false)."""
+    switches = json.loads((ROOT / "switches.json").read_text())
+    if not all(isinstance(k, str) and isinstance(v, bool) for k, v in switches.items()):
+        sys.exit("switches.json must map names to true or false.")
+    return switches
+
+
 def main() -> None:
     IOS.mkdir(parents=True, exist_ok=True)
     ANDROID.mkdir(parents=True, exist_ok=True)
@@ -55,6 +63,7 @@ def main() -> None:
         entries[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
     manifest = {
         "format": 1,
+        "switches": read_switches(),
         "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "files": entries,
     }

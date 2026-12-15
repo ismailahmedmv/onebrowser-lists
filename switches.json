@@ -1,0 +1,6 @@
+{
+ "cookieBanners": true,
+ "fingerprint": true,
+ "phishingWarnings": true,
+ "youtube": true
+}

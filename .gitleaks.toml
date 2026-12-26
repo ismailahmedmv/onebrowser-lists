@@ -1,0 +1,10 @@
+# Secret scan settings (gitleaks): its own rules, less the built public ad
+# lists, which hold random-looking addresses.
+title = "One Browser lists"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Built lists"
+paths = ['''^v1/(android|ios)/''']

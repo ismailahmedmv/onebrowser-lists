@@ -1,0 +1,5 @@
+{
+ "tools/blocklists/check_selectors.mjs": "42d17dc331e9573d214a018a312b5b2c9b3caadb3ade51d249c89371f232812a",
+ "tools/blocklists/starter-domains.txt": "e15860521661fce72962aa0b9305a917b718ea037c168e198babd382e3612a7e",
+ "tools/build_blocklists.py": "159905dd9f9f43bd8d050e0d865fcc201575c05fef1a2a291e12c84628d98286"
+}

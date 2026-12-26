@@ -27,6 +27,9 @@ Usage:
   python3 tools/build_blocklists.py --fetch          download EasyList and EasyPrivacy, then build
   python3 tools/build_blocklists.py                  build from the copies in tools/blocklists/cache
   python3 tools/build_blocklists.py --abp list.txt   build from your own list files
+
+This file is the original. The onebrowser-lists repo holds a copy of it and of
+tools/blocklists/, made by its tools/sync_from_app.py; edit here, then run that.
 """
 import argparse
 import hashlib
@@ -48,6 +51,8 @@ SOURCES = {
     "easylist.txt": "https://raw.githubusercontent.com/easylist/easylist/gh-pages/easylist.txt",
     "easyprivacy.txt": "https://raw.githubusercontent.com/easylist/easylist/gh-pages/easyprivacy.txt",
 }
+
+MIN_SOURCE_BYTES = 500_000
 
 # WebKit refuses a list with more than 150,000 rules; smaller lists compile
 # faster and a failure only loses one of them.
@@ -428,7 +433,11 @@ def main():
         for name, url in SOURCES.items():
             print(f"downloading {url}")
             with urllib.request.urlopen(url, timeout=60) as response:
-                (CACHE / name).write_bytes(response.read())
+                data = response.read()
+            # An error page or a cut-off download must not become an empty blocklist.
+            if not data.startswith(b"[Adblock") or len(data) < MIN_SOURCE_BYTES:
+                sys.exit(f"{url}: got {len(data)} bytes that don't look like a filter list")
+            (CACHE / name).write_bytes(data)
     lists = args.abp or [CACHE / name for name in SOURCES if (CACHE / name).exists()]
     if not lists:
         sys.exit("No filter lists. Run with --fetch, or pass --abp list.txt.")

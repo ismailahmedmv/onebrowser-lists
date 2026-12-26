@@ -22,8 +22,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chromium, to check the selectors
+        run: |
+          npm install -g playwright@1.63.0
+          playwright install --with-deps chromium
+      # The app repo isn't here to compare with; tools/publish_lists.sh does that on the Mac.
       - name: Build the lists
-        run: python3 tools/publish.py
+        run: python3 tools/publish.py --no-app-check
       - name: Publish
         # One commit only, so the repo doesn't grow by megabytes every week.
         run: |
@@ -32,4 +40,5 @@ jobs:
           git checkout --orphan publish
           git add -A
           git commit -q -m "Lists built $(date -u +%Y-%m-%d)"
+          python3 tools/check_lists.py --git HEAD
           git push -f origin publish:main

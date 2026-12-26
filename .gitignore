@@ -1,5 +1,7 @@
-tools/blocklists/cache/
-build/
-ios/
-android/
+# Only at the top: v1/ios/ and v1/android/ are what the apps download and must
+# be committed.
+/build/
+/ios/
+/android/
+/tools/blocklists/cache/
 __pycache__/

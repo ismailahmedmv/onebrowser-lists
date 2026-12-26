@@ -7,14 +7,15 @@
 
 Then publish with tools/publish_lists.sh --switches-only (no list rebuild).
 Apps read the switches with the manifest once a day. Known switches:
-cookieBanners, fingerprint, youtube, phishingWarnings.
+cookieBanners, fingerprint, phishingWarnings, videoAds (the general video ad
+script) and youtube (the rules made for YouTube).
 """
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KNOWN = {"cookieBanners", "fingerprint", "youtube", "phishingWarnings"}
+KNOWN = {"cookieBanners", "fingerprint", "phishingWarnings", "videoAds", "youtube"}
 
 
 def main() -> None:

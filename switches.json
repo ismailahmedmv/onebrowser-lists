@@ -2,5 +2,6 @@
  "cookieBanners": true,
  "fingerprint": true,
  "phishingWarnings": true,
+ "videoAds": true,
  "youtube": true
 }

@@ -7,7 +7,12 @@ as big-endian 64-bit numbers, sorted, without repeats. The apps check a
 page's host and each parent domain with a binary search; the hosts
 themselves aren't shipped, which keeps the file small.
 
+Hosts that many people share (link shorteners, hosting companies) are left
+out: listing one would warn about every page on it. See shared-hosts.txt.
+
 Usage: python3 tools/build_phishing.py OUT_DIR
+       python3 tools/build_phishing.py --clean FILE   take the shared hosts out
+                                                      of a phishing.bin made earlier
 """
 import hashlib
 import struct
@@ -15,18 +20,13 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from shared_hosts import never_phishing
+
 # Since December 2026 the project serves its lists from its own site and keeps
 # only their checksums on GitHub (see its README). One download per build:
 # the site limits how often an address may ask.
 SOURCE = "https://phish.co.za/latest/phishing-domains-ACTIVE.txt"
 CHECKSUM = "https://raw.githubusercontent.com/Phishing-Database/checksums/refs/heads/master/phishing-domains-ACTIVE.txt.sha256"
-# Never warn about these, even if a list says so by mistake.
-NEVER = {
-    "google.com", "youtube.com", "facebook.com", "apple.com", "microsoft.com", "github.com",
-    "githubusercontent.com", "amazon.com", "wikipedia.org", "cloudflare.com", "duckduckgo.com",
-    "docs.google.com", "drive.google.com", "sites.google.com", "forms.gle", "web.app",
-    "firebaseapp.com", "pages.dev", "workers.dev", "netlify.app", "vercel.app", "blogspot.com",
-}
 
 
 def host_hash(host: str) -> int:
@@ -43,7 +43,23 @@ def fetch(url: str) -> bytes:
         sys.exit(f"{url}: {e}\nTo publish without a new phishing list: python3 tools/publish.py --keep-phishing")
 
 
+def write(path: Path, hashes: set[int]) -> None:
+    path.write_bytes(b"".join(struct.pack(">Q", h) for h in sorted(hashes)))
+
+
+def clean(path: Path) -> None:
+    """Takes the shared hosts out by their hashes, so it needs no new download of the list."""
+    data = path.read_bytes()
+    hashes = set(struct.unpack(f">{len(data) // 8}Q", data))
+    found = sorted(h for h in never_phishing() if host_hash(h) in hashes)
+    write(path, hashes - {host_hash(h) for h in found})
+    print(f"{path.name}: took out {len(found)} shared hosts" + (": " + ", ".join(found) if found else ""))
+
+
 def main() -> None:
+    if len(sys.argv) == 3 and sys.argv[1] == "--clean":
+        clean(Path(sys.argv[2]))
+        return
     out = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     out.mkdir(parents=True, exist_ok=True)
     expected = fetch(CHECKSUM).decode().split()[0].lower()
@@ -51,6 +67,7 @@ def main() -> None:
     if hashlib.sha256(data).hexdigest() != expected:
         sys.exit("The phishing list doesn't match its published checksum. It may just have been "
                  "updated: try again in an hour, or keep the old one (--keep-phishing).")
+    never = never_phishing()
     hosts = set()
     for raw in data.decode("utf-8", "replace").splitlines():
         host = raw.strip().lower().rstrip(".")
@@ -58,13 +75,13 @@ def main() -> None:
             continue
         if host.startswith("www."):
             host = host[4:]
-        if host in NEVER:
+        if host in never:
             continue
         hosts.add(host)
     if len(hosts) < 10_000:
         sys.exit(f"Only {len(hosts)} hosts: the source looks broken, keeping the old list.")
-    hashes = sorted({host_hash(h) for h in hosts})
-    (out / "phishing.bin").write_bytes(b"".join(struct.pack(">Q", h) for h in hashes))
+    hashes = {host_hash(h) for h in hosts}
+    write(out / "phishing.bin", hashes)
     print(f"phishing.bin: {len(hashes)} hosts")
 
 

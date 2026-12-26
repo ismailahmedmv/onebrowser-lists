@@ -85,6 +85,8 @@ def main() -> None:
     if args.keep_phishing:
         print("Keeping the phishing list that's in v1/")
         shutil.copyfile(OUT / "common" / "phishing.bin", staging / "common" / "phishing.bin")
+        # The list of shared hosts may have grown since that list was made.
+        run(sys.executable, "tools/build_phishing.py", "--clean", str(staging / "common" / "phishing.bin"))
     else:
         run(sys.executable, "tools/build_phishing.py", str(staging / "common"))
 
@@ -104,6 +106,7 @@ def main() -> None:
 
     try:
         summary = check_lists.check_folder(staging)
+        check_lists.check_notices((ROOT / check_lists.NOTICES).read_bytes())
     except check_lists.Problem as e:
         sys.exit(f"The new lists aren't right, so v1/ keeps the old ones: {e}")
     shutil.rmtree(OUT, ignore_errors=True)

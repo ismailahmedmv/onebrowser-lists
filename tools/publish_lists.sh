@@ -1,6 +1,6 @@
 #!/bin/bash
 # Rebuilds the lists, checks them and publishes them as one fresh commit on
-# main. Run it on the Mac about once a week or month:
+# main. Run it on the Mac about once a month:
 #
 #   tools/publish_lists.sh                   rebuild, check and publish
 #   tools/publish_lists.sh --build-only      rebuild and check, publish nothing
@@ -90,5 +90,5 @@ git push -q --force-with-lease="main:$REMOTE" origin "$COMMIT:refs/heads/main"
 git checkout -q -B main "$COMMIT"
 git fetch -q origin main
 git branch -q -u origin/main main
-echo "Published. Apps pick it up within a day (Windows within a week)."
+echo "Published. Apps pick it up within a day."
 echo "Check what phones get, in about five minutes: python3 tools/check_lists.py --live"

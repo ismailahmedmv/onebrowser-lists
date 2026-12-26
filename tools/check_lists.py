@@ -21,8 +21,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from shared_hosts import shared_hosts
+
 ROOT = Path(__file__).resolve().parent.parent
 LIVE = "https://raw.githubusercontent.com/ismailahmedmv/onebrowser-lists/main/v1/"
+
+NOTICES = "THIRD-PARTY-NOTICES.md"
 
 FIXED = {
     "android/filters.txt", "android/cosmetic.txt",
@@ -37,9 +41,10 @@ WEBKIT_ACTIONS = {"block", "ignore-previous-rules", "css-display-none"}
 # Smaller than this means a source broke. The real lists are several times larger.
 MINIMUM = {"domains": 30_000, "patterns": 10_000, "generic": 3_000, "specific": 3_000,
            "popups": 200, "phishing": 10_000}
-# Sites every person uses: a list holding one of these is broken.
-NEVER_LISTED = {"google.com", "youtube.com", "apple.com", "microsoft.com", "github.com",
-                "wikipedia.org", "duckduckgo.com", "raw.githubusercontent.com"}
+# Sites every person uses: a blocklist holding one of these is broken. The
+# phishing list is held to the longer list in shared-hosts.txt.
+NEVER_BLOCKED = {"google.com", "youtube.com", "apple.com", "microsoft.com", "github.com",
+                 "wikipedia.org", "duckduckgo.com", "raw.githubusercontent.com"}
 
 
 class Problem(Exception):
@@ -49,6 +54,11 @@ class Problem(Exception):
 def need(condition, message: str) -> None:
     if not condition:
         raise Problem(message)
+
+
+def safe_selector(selector: str) -> bool:
+    """The apps put selectors into a style sheet; a brace could end the rule and start another."""
+    return "{" not in selector and "}" not in selector
 
 
 def lines_of(data: bytes, name: str) -> list[str]:
@@ -96,6 +106,7 @@ def check_cosmetic(data: bytes) -> None:
         parts = line.split("\t", 2)
         need(parts[0] in counts, f"{name}:{number}: unknown line type {parts[0]!r}")
         need(len(parts) == (2 if parts[0] == "G" else 3) and all(parts), f"{name}:{number}: bad line")
+        need(safe_selector(parts[-1]), f"{name}:{number}: a selector with a brace")
         counts[parts[0]] += 1
     need(counts["G"] >= MINIMUM["generic"], f"{name}: only {counts['G']} generic selectors")
     need(counts["S"] >= MINIMUM["specific"], f"{name}: only {counts['S']} site selectors")
@@ -111,7 +122,9 @@ def check_webkit_list(data: bytes, name: str, info: dict) -> None:
         where = f"{name} rule {i}"
         need(trigger["url-filter"] and trigger["url-filter"].isascii(), f"{where}: bad url-filter")
         need(action["type"] in WEBKIT_ACTIONS, f"{where}: unknown action {action['type']!r}")
-        need(action["type"] != "css-display-none" or action.get("selector"), f"{where}: no selector")
+        if action["type"] == "css-display-none":
+            need(action.get("selector"), f"{where}: no selector")
+            need(safe_selector(action["selector"]), f"{where}: a selector with a brace")
         need(not ("if-domain" in trigger and "unless-domain" in trigger), f"{where}: if-domain with unless-domain")
         for domain in trigger.get("if-domain", []) + trigger.get("unless-domain", []):
             need(domain.isascii() and domain == domain.lower(), f"{where}: bad domain {domain!r}")
@@ -128,8 +141,9 @@ def check_phishing(data: bytes) -> None:
     hashes = struct.unpack(f">{len(data) // 8}Q", data)
     need(len(hashes) >= MINIMUM["phishing"], f"{name}: only {len(hashes)} entries")
     need(all(a < b for a, b in zip(hashes, hashes[1:])), f"{name}: not sorted, or has repeats")
-    found = [h for h in NEVER_LISTED if host_hash(h) in set(hashes)]
-    need(not found, f"{name}: lists {found}")
+    listed = set(hashes)
+    found = sorted(h for h in shared_hosts() if host_hash(h) in listed)
+    need(not found, f"{name}: lists hosts that many people share: {', '.join(found)} (python3 tools/build_phishing.py --clean FILE)")
 
 
 def check(read, present: set[str] | None) -> str:
@@ -170,12 +184,20 @@ def check(read, present: set[str] | None) -> str:
     need(ios == android, f"iOS and Android come from different builds ({len(ios ^ android)} domains differ)")
     popups = domain_file(files["ios/popup-domains.txt"], "ios/popup-domains.txt")
     need(len(popups) >= MINIMUM["popups"], f"ios/popup-domains.txt: only {len(popups)} domains")
-    need(not NEVER_LISTED & (ios | popups), f"the blocklist holds {sorted(NEVER_LISTED & (ios | popups))}")
+    need(not NEVER_BLOCKED & (ios | popups), f"the blocklist holds {sorted(NEVER_BLOCKED & (ios | popups))}")
     check_phishing(files["common/phishing.bin"])
     off = [name for name, on in sorted(switches.items()) if not on]
     return (f"{len(files)} files, {len(ios)} domains, {sum(i['rules'] for i in rules)} WebKit rules, "
             f"{len(files['common/phishing.bin']) // 8} phishing hosts, built {manifest['built']}"
             + (f"; switched OFF: {', '.join(off)}" if off else ""))
+
+
+def check_notices(data: bytes) -> None:
+    """The licences of the sources ask for credit and their terms next to the lists."""
+    text = data.decode("utf-8")
+    for wanted in ("https://easylist.to/", "https://creativecommons.org/licenses/by-sa/3.0/",
+                   "Mitchell Krog", "Permission is hereby granted, free of charge"):
+        need(wanted in text, f"{NOTICES} doesn't have {wanted!r}")
 
 
 def check_folder(folder: Path) -> str:
@@ -186,6 +208,7 @@ def check_folder(folder: Path) -> str:
 def check_git(rev: str) -> str:
     def git(*args: str) -> bytes:
         return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True).stdout
+    check_notices(git("show", f"{rev}:{NOTICES}"))
     names = git("ls-tree", "-r", "--name-only", rev, "--", "v1/").decode().splitlines()
     return check(lambda name: git("show", f"{rev}:v1/{name}"), {n.removeprefix("v1/") for n in names})
 
@@ -204,6 +227,8 @@ def main() -> None:
     args = sys.argv[1:]
     try:
         if not args:
+            need((ROOT / NOTICES).is_file(), f"{NOTICES} is missing")
+            check_notices((ROOT / NOTICES).read_bytes())
             print("Lists OK:", check_folder(ROOT / "v1"))
         elif args == ["--live"]:
             print("Published lists OK:", check_live())

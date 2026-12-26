@@ -20,7 +20,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from shared_hosts import never_phishing
+from shared_hosts import never_phishing, shared_hosts
 
 # Since December 2026 the project serves its lists from its own site and keeps
 # only their checksums on GitHub (see its README). One download per build:
@@ -40,7 +40,7 @@ def fetch(url: str) -> bytes:
         with urllib.request.urlopen(request, timeout=120) as response:
             return response.read()
     except OSError as e:
-        sys.exit(f"{url}: {e}\nTo publish without a new phishing list: python3 tools/publish.py --keep-phishing")
+        sys.exit(f"{url}: {e}")
 
 
 def write(path: Path, hashes: set[int]) -> None:
@@ -51,7 +51,13 @@ def clean(path: Path) -> None:
     """Takes the shared hosts out by their hashes, so it needs no new download of the list."""
     data = path.read_bytes()
     hashes = set(struct.unpack(f">{len(data) // 8}Q", data))
-    found = sorted(h for h in never_phishing() if host_hash(h) in hashes)
+    try:
+        never = never_phishing()
+    except SystemExit as e:
+        # The list was cleaned with the public suffixes when it was made.
+        print(f"{e}\nUsing only shared-hosts.txt.")
+        never = shared_hosts()
+    found = sorted(h for h in never if host_hash(h) in hashes)
     write(path, hashes - {host_hash(h) for h in found})
     print(f"{path.name}: took out {len(found)} shared hosts" + (": " + ", ".join(found) if found else ""))
 
@@ -66,7 +72,7 @@ def main() -> None:
     data = fetch(SOURCE)
     if hashlib.sha256(data).hexdigest() != expected:
         sys.exit("The phishing list doesn't match its published checksum. It may just have been "
-                 "updated: try again in an hour, or keep the old one (--keep-phishing).")
+                 "updated: try again in an hour.")
     never = never_phishing()
     hosts = set()
     for raw in data.decode("utf-8", "replace").splitlines():
@@ -79,7 +85,7 @@ def main() -> None:
             continue
         hosts.add(host)
     if len(hosts) < 10_000:
-        sys.exit(f"Only {len(hosts)} hosts: the source looks broken, keeping the old list.")
+        sys.exit(f"Only {len(hosts)} hosts: the source looks broken.")
     hashes = {host_hash(h) for h in hosts}
     write(out / "phishing.bin", hashes)
     print(f"phishing.bin: {len(hashes)} hosts")

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Checks that a set of lists is complete and in the formats the apps read.
 
-  python3 tools/check_lists.py              the files in v1/
-  python3 tools/check_lists.py --git REV    v1/ as committed in REV (what a push would
-                                            publish, so an ignored file shows up as missing)
+  python3 tools/check_lists.py              the files in v1/, not signed yet
+  python3 tools/check_lists.py --git REV    v1/ as committed in REV, signature included
+                                            (origin/published after a git fetch, say)
   python3 tools/check_lists.py --live       what phones get: downloads everything from the
-                                            address the apps use
+                                            address the apps use, signature included
 
-It checks the manifest (format, switches, every file listed with the right
-size and SHA-256, nothing missing, nothing extra) and then reads each file
-the way the apps do. Exit code 0 only if everything is right.
+It checks the signature, the manifest (format, switches, every file listed with
+the right size and SHA-256, nothing missing, nothing extra) and then reads each
+file the way the apps do. Exit code 0 only if everything is right.
 """
+import datetime
 import hashlib
 import json
 import re
@@ -21,10 +22,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import signing
 from shared_hosts import shared_hosts
 
 ROOT = Path(__file__).resolve().parent.parent
-LIVE = "https://raw.githubusercontent.com/ismailahmedmv/onebrowser-lists/main/v1/"
+LIVE = "https://raw.githubusercontent.com/ismailahmedmv/onebrowser-lists/published/v1/"
 
 NOTICES = "THIRD-PARTY-NOTICES.md"
 
@@ -41,6 +43,11 @@ WEBKIT_ACTIONS = {"block", "ignore-previous-rules", "css-display-none"}
 # Smaller than this means a source broke. The real lists are several times larger.
 MINIMUM = {"domains": 30_000, "patterns": 10_000, "generic": 3_000, "specific": 3_000,
            "popups": 200, "phishing": 10_000}
+# A list that loses more than this share since the last publish lost it because
+# a source broke. Between two weeks the real lists change by a few percent.
+MOST_LOST = 0.3
+# The lists are rebuilt every week, so older than this means that has stopped.
+OLD_DAYS = 30
 # Sites every person uses: a blocklist holding one of these is broken. The
 # phishing list is held to the longer list in shared-hosts.txt.
 NEVER_BLOCKED = {"google.com", "youtube.com", "apple.com", "microsoft.com", "github.com",
@@ -146,27 +153,70 @@ def check_phishing(data: bytes) -> None:
     need(not found, f"{name}: lists hosts that many people share: {', '.join(found)} (python3 tools/build_phishing.py --clean FILE)")
 
 
-def check(read, present: set[str] | None) -> str:
-    """read(name) gives a file's bytes; present is every file there, or None if that can't be listed."""
+def much_smaller(new: int, old: int) -> bool:
+    return new < old * (1 - MOST_LOST)
+
+
+def sizes(manifest: dict) -> dict[str, int]:
+    """Bytes for each list. The WebKit rules count as one list, however many files they fill."""
+    out: dict[str, int] = {}
+    for name, entry in manifest["files"].items():
+        if name == "ios/rules-manifest.json":
+            continue  # As long as the number of rule files makes it.
+        name = re.sub(r"-\d+\.json$", ".json", name)
+        out[name] = out.get(name, 0) + entry["size"]
+    return out
+
+
+def check_not_smaller(manifest: dict, last: dict) -> None:
+    new, old = sizes(manifest), sizes(last)
+    lost = [f"{name} ({old[name]} to {new.get(name, 0)} bytes)" for name in sorted(old)
+            if much_smaller(new.get(name, 0), old[name])]
+    need(not lost, f"much smaller than what's published: {', '.join(lost)}. If that's right, use --allow-smaller")
+
+
+def days_since(built: str) -> float:
+    then = datetime.datetime.strptime(built, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    return (datetime.datetime.now(datetime.timezone.utc) - then).total_seconds() / 86_400
+
+
+def open_signed(signed: bytes, keys: list[str] | None = None) -> bytes:
+    """The manifest in manifest.signed, signed by one of these keys (or by any key the apps trust)."""
+    try:
+        return signing.open_signed(signed, signing.trusted_keys() if keys is None else keys)
+    except signing.SigningProblem as e:
+        raise Problem(str(e)) from e
+
+
+def check_files(read, present: set[str] | None, manifest_bytes: bytes) -> tuple[dict, dict[str, bytes]]:
+    """Checks that the set is whole and is what the manifest says. read(name) gives a file's
+    bytes; present is every file there, or None if that can't be listed."""
     from switch import KNOWN
-    manifest = json.loads(read("manifest.json"))
+    manifest = json.loads(manifest_bytes)
     need(manifest.get("format") == 1, "manifest.json: format isn't 1, the only one the apps read")
     switches = manifest.get("switches")
     need(isinstance(switches, dict) and set(switches) == KNOWN, f"manifest.json: switches should be {sorted(KNOWN)}")
     need(all(isinstance(v, bool) for v in switches.values()), "manifest.json: a switch isn't true or false")
+    days_since(manifest["built"])  # Fails if it isn't written the way the apps read it.
     listed = set(manifest["files"])
     need(all(SAFE.match(n) and ".." not in n for n in listed), "manifest.json: a name the apps would refuse")
     need(not FIXED - listed, f"manifest.json: missing {sorted(FIXED - listed)}")
     if present is not None:
         need(not listed - present, f"in the manifest but not there: {sorted(listed - present)}")
-        need(not present - listed - {"manifest.json"}, f"not in the manifest: {sorted(present - listed - {'manifest.json'})}")
+        extra = present - listed - {"manifest.json", "manifest.signed"}
+        need(not extra, f"not in the manifest: {sorted(extra)}")
 
     files = {}
     for name, entry in sorted(manifest["files"].items()):
         files[name] = read(name)
         need(len(files[name]) == entry["size"], f"{name}: size differs from the manifest")
         need(hashlib.sha256(files[name]).hexdigest() == entry["sha256"], f"{name}: SHA-256 differs from the manifest")
+    return manifest, files
 
+
+def check_contents(manifest: dict, files: dict[str, bytes]) -> str:
+    """Reads the lists the way the apps do. Returns a line about them."""
+    listed, switches = set(manifest["files"]), manifest["switches"]
     rules = json.loads(files["ios/rules-manifest.json"])
     named = {f"ios/{info['name']}.json" for info in rules}
     extra = {n for n in listed - FIXED}
@@ -201,16 +251,25 @@ def check_notices(data: bytes) -> None:
 
 
 def check_folder(folder: Path) -> str:
+    """A set that isn't signed yet."""
     present = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
-    return check(lambda name: (folder / name).read_bytes(), present)
+    return check_contents(*check_files(lambda name: (folder / name).read_bytes(), present,
+                                       (folder / "manifest.json").read_bytes()))
 
 
-def check_git(rev: str) -> str:
+def check_git_files(rev: str, keys: list[str] | None = None) -> tuple[dict, dict[str, bytes]]:
+    """The signature, the notices and the files in a commit, but not what the lists say."""
     def git(*args: str) -> bytes:
         return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True).stdout
     check_notices(git("show", f"{rev}:{NOTICES}"))
     names = git("ls-tree", "-r", "--name-only", rev, "--", "v1/").decode().splitlines()
-    return check(lambda name: git("show", f"{rev}:v1/{name}"), {n.removeprefix("v1/") for n in names})
+    manifest = open_signed(git("show", f"{rev}:v1/manifest.signed"), keys)
+    need(manifest == git("show", f"{rev}:v1/manifest.json"), "manifest.signed and manifest.json differ")
+    return check_files(lambda name: git("show", f"{rev}:v1/{name}"), {n.removeprefix("v1/") for n in names}, manifest)
+
+
+def check_git(rev: str) -> str:
+    return check_contents(*check_git_files(rev))
 
 
 def check_live() -> str:
@@ -220,7 +279,11 @@ def check_live() -> str:
                 return response.read()
         except urllib.error.HTTPError as e:
             raise Problem(f"{LIVE}{name}: HTTP {e.code}. Phones get the same answer.") from e
-    return check(read, None)
+    manifest, files = check_files(read, None, open_signed(read("manifest.signed")))
+    summary = check_contents(manifest, files)
+    need(days_since(manifest["built"]) < OLD_DAYS,
+         f"complete, but built {manifest['built']}. Has the weekly run stopped? See the Actions tab on GitHub")
+    return summary
 
 
 def main() -> None:

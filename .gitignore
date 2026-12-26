@@ -1,7 +1,10 @@
-# Only at the top: v1/ios/ and v1/android/ are what the apps download and must
-# be committed.
+# Built by tools/publish.py. What phones get is on the branch `published`.
+/v1/
 /build/
+# Where the builder writes first. Only at the top.
 /ios/
 /android/
 /tools/blocklists/cache/
 __pycache__/
+# Signing keys never belong here (see tools/make_keys.sh).
+*.pem

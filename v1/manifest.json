@@ -1,21 +1,21 @@
 {
- "built": "2026-12-26T15:21:51Z",
+ "built": "2026-12-26T17:46:53Z",
  "files": {
   "android/cosmetic.txt": {
    "sha256": "cc348b09803b0f1a2ae9bc02476a2bc238421317629364cb9d2bfeeccf11089c",
    "size": 736657
   },
   "android/filters.txt": {
-   "sha256": "1c00c328ad60ba9d0e445319ddf9abd95316b3922ba330c20afa40a909f0a7c9",
-   "size": 2857029
+   "sha256": "00f1950d6ee45c056f0d0e759cc42874ea0fbe7a5a2c0ade3dab0005e3949a15",
+   "size": 2858138
   },
   "common/phishing.bin": {
-   "sha256": "51cba940dbe5a645dbb1ec917d1870e83c2329684c3722350ff33aa110549e52",
-   "size": 3145848
+   "sha256": "13412ea72bebef9d811da7fec0d1350fc8382b148cf883476dfb69498b345f71",
+   "size": 3145400
   },
   "ios/blocklist-domains.txt": {
-   "sha256": "ed28a5c07892c2c970402286717cece94d3b005ce162c09521a880cb26cdb9ed",
-   "size": 2017992
+   "sha256": "1fba88f4e6eef1b5fb283aca9eec1d41e51468fb094c166f3ff7f3423a201896",
+   "size": 2018960
   },
   "ios/popup-domains.txt": {
    "sha256": "0087cd28f0930131f990583011397f24c2b6f4d93052fad0889b47e049395cfb",
@@ -26,20 +26,24 @@
    "size": 1275644
   },
   "ios/rules-manifest.json": {
-   "sha256": "87a3d81a05bf8ed4a3f953710456a389c9293ed41e7b4622cfb2aca3786bfd30",
-   "size": 331
+   "sha256": "ce3459dff37c60f81e00d78154ff3fe278b153a33d3a0f97aece7ac4902aaa64",
+   "size": 412
   },
   "ios/rules-network-1.json": {
-   "sha256": "65636ee97fb47bd28ee1b74bcd99a9badba172061005c62fae8fa5605a3016d4",
-   "size": 4308907
+   "sha256": "ae32ac5b83ddbedaa7760605e3ec78aede3180adf2791e1eea2fb839336c7d0c",
+   "size": 4308619
   },
   "ios/rules-network-2.json": {
-   "sha256": "63900aec36d9d6e3b832681ba48ceef8eac7587d6fb702365e3011ebb39f3bee",
-   "size": 4320935
+   "sha256": "ad562b9e656fda5440c26ee51af51272295ab098c8cca090ec7adb7cb1b5f9df",
+   "size": 4321014
   },
   "ios/rules-network-3.json": {
-   "sha256": "d0490c90092458bfd99836df043d4c97f2e30111ecd03e4645ed48bf756cbe3d",
-   "size": 4469546
+   "sha256": "e32eed1abd8d9c82eb42856d10f3825e6f35937849c46c8205783f9797384da1",
+   "size": 4474448
+  },
+  "ios/rules-network-4.json": {
+   "sha256": "325df5fd0cf83c2bb4e04348ff62e84d5a241e526c61de6361431d2a80e82402",
+   "size": 287597
   }
  },
  "format": 1,
@@ -47,6 +51,7 @@
   "cookieBanners": true,
   "fingerprint": true,
   "phishingWarnings": true,
+  "videoAds": true,
   "youtube": true
  }
 }

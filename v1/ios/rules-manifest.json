@@ -2,17 +2,22 @@
  {
   "name": "rules-network-1",
   "rules": 40001,
-  "sha": "65636ee97fb47bd2"
+  "sha": "ae32ac5b83ddbeda"
  },
  {
   "name": "rules-network-2",
   "rules": 40001,
-  "sha": "63900aec36d9d6e3"
+  "sha": "ad562b9e656fda54"
  },
  {
   "name": "rules-network-3",
-  "rules": 39954,
-  "sha": "d0490c90092458bf"
+  "rules": 40001,
+  "sha": "e32eed1abd8d9c82"
+ },
+ {
+  "name": "rules-network-4",
+  "rules": 1460,
+  "sha": "325df5fd0cf83c2b"
  },
  {
   "name": "rules-cosmetic-1",

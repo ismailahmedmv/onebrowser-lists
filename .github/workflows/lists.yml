@@ -1,44 +1,126 @@
 name: Rebuild lists
 
-# By hand only (Actions tab > Rebuild lists > Run workflow), to keep GitHub
-# Actions use near zero. The usual way is tools/publish_lists.sh on the Mac.
-# The workflow is switched off in Settings; switch it on before running it.
+# Rebuilds, signs and publishes the lists every Monday. To start it by hand:
+# Actions tab > Rebuild lists > Run workflow.
+#
+# GitHub is free for public repos. While the repo is private the weekly run is
+# skipped, and a skipped job gets no machine, so it can't cost anything. A run
+# started by hand always runs.
+#
+# Every action is pinned to a commit, so nobody can change what runs here.
 on:
+  schedule:
+    # Not on the hour: GitHub delays or drops runs when everyone wants one.
+    - cron: "37 4 * * 1"
   workflow_dispatch:
+    inputs:
+      allow_smaller:
+        description: Publish even if a list is much smaller than the last one
+        type: boolean
+        default: false
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: lists
   cancel-in-progress: false
 
 jobs:
+  # Runs a browser and code from npm, so it gets neither the key nor the right
+  # to change the repo.
   build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Compared as text, so that a missing answer counts as private.
+    if: github.event_name != 'schedule' || toJSON(github.event.repository.private) == 'false'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned on purpose: a newer browser may accept selectors that the WebKit
+      # of older iPhones refuses.
       - name: Chromium, to check the selectors
         run: |
           npm install -g playwright@1.63.0
           playwright install --with-deps chromium
       # The app repo isn't here to compare with; tools/publish_lists.sh does that on the Mac.
-      - name: Build the lists
-        run: python3 tools/publish.py --no-app-check
-      - name: Publish
-        # One commit only, so the repo doesn't grow by megabytes every week.
+      - name: Build and check the lists
+        env:
+          ALLOW_SMALLER: ${{ inputs.allow_smaller }}
         run: |
-          git config user.name "One Browser lists"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan publish
-          git add -A
-          git commit -q -m "Lists built $(date -u +%Y-%m-%d)"
-          python3 tools/check_lists.py --git HEAD
-          git push -f origin publish:main
+          options=(--no-app-check)
+          [[ $ALLOW_SMALLER != true ]] || options+=(--allow-smaller)
+          python3 tools/publish.py "${options[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lists
+          path: v1/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    # Only what's on main is ever published.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lists
+          path: v1
+      - name: Sign and publish
+        env:
+          LISTS_SIGNING_KEY: ${{ secrets.LISTS_SIGNING_KEY }}
+        run: |
+          if [[ -z $LISTS_SIGNING_KEY ]]; then
+            echo "::warning::The lists were built and checked, but NOT published: the secret LISTS_SIGNING_KEY isn't set. See tools/make_keys.sh."
+            exit 0
+          fi
+          python3 tools/push.py
+
+  # Runs nothing but GitHub's own command, because it may switch workflows on.
+  look-after:
+    needs: [build, publish]
+    if: always() && github.event_name == 'schedule' && needs.build.result != 'skipped'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # In a public repo GitHub switches schedules off after 60 days without
+      # activity. The weekly publish is activity; this is for when that fails.
+      - name: Keep the schedule on
+        run: gh api --silent --method PUT "repos/$GH_REPO/actions/workflows/lists.yml/enable"
+      # GitHub's own e-mail about a failed run goes to whoever last changed the
+      # schedule or switched it on, which may not be the owner. An issue that
+      # names the owner always reaches them.
+      - name: Tell the owner if it failed, and when it works again
+        if: always()
+        env:
+          RESULT: ${{ needs.publish.result }}
+          OWNER: ${{ github.repository_owner }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="The weekly list build needs a look"
+          open=$(gh issue list --state open --limit 200 --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [[ $RESULT == success ]]; then
+            [[ -z $open ]] || gh issue close "$open" --comment "This week's run worked: $RUN"
+            exit 0
+          fi
+          text="@$OWNER This week's run failed: $RUN
+
+          The run's page says why. The apps keep the lists they have until a run works again. If it was only a source that was down for a moment, next week's run closes this by itself."
+          if [[ -n $open ]]; then
+            gh issue comment "$open" --body "$text"
+          else
+            gh issue create --title "$title" --body "$text"
+          fi

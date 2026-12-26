@@ -1,0 +1,22 @@
+[
+ {
+  "name": "rules-network-1",
+  "rules": 40001,
+  "sha": "65636ee97fb47bd2"
+ },
+ {
+  "name": "rules-network-2",
+  "rules": 40001,
+  "sha": "63900aec36d9d6e3"
+ },
+ {
+  "name": "rules-network-3",
+  "rules": 39954,
+  "sha": "d0490c90092458bf"
+ },
+ {
+  "name": "rules-cosmetic-1",
+  "rules": 5912,
+  "sha": "328fcc1884edec3d"
+ }
+]

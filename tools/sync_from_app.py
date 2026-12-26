@@ -5,9 +5,10 @@
   python3 tools/sync_from_app.py --check   change nothing; fail if a copy was
                                            edited here or the app repo has moved on
 
-The app repo is $ONEBROWSER_APP, or a checkout named privacy-browser,
-onebrowser or one-browser next to this one. tools/publish.py runs the check
-before every build.
+The app repo is $ONEBROWSER_APP, or a checkout named onebrowser, one-browser or
+privacy-browser next to this one. tools/publish.py runs the check before every
+build. lists/list-keys.txt, the public keys the apps trust, is copied too; what
+counts there is that both files have the same keys.
 """
 import hashlib
 import json
@@ -16,6 +17,8 @@ import re
 import shutil
 import sys
 from pathlib import Path
+
+import signing
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / "tools" / "from-app.json"
@@ -26,6 +29,7 @@ FILES = [
 ]
 # Only there when we have rules of our own.
 OPTIONAL = ["tools/blocklists/extra-rules.txt"]
+KEYS = "lists/list-keys.txt"
 # Where the apps name the remote switches.
 SWITCH_SOURCES = [
     "ios/PrivacyBrowser/Blocking/RemoteSwitches.swift",
@@ -44,7 +48,7 @@ def find_app() -> Path | None:
         if not (app / FILES[0]).is_file():
             sys.exit(f"ONEBROWSER_APP={named} isn't a checkout of the app repo.")
         return app
-    for name in ("privacy-browser", "onebrowser", "one-browser"):
+    for name in ("onebrowser", "one-browser", "privacy-browser"):
         app = ROOT.parent / name
         if (app / FILES[0]).is_file():
             return app
@@ -80,6 +84,11 @@ def problems(app: Path | None) -> list[str]:
             out.append(f"{name} is gone from the app repo")
         elif digest(there) != lock.get(name):
             out.append(f"{name} differs from the app repo ({app})")
+    try:
+        if signing.trusted_keys(ROOT / KEYS) != signing.trusted_keys(app / KEYS):
+            out.append(f"{KEYS} has other keys than the app repo")
+    except signing.SigningProblem as e:
+        out.append(str(e))
     from switch import KNOWN
     for source in SWITCH_SOURCES:
         # The Android file also names its preferences; extra names there are fine.
@@ -106,11 +115,11 @@ def main() -> None:
     for name in OPTIONAL:
         if name not in names:
             (ROOT / name).unlink(missing_ok=True)
-    for name in names:
+    for name in [*names, KEYS]:
         (ROOT / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(app / name, ROOT / name)
     LOCK.write_text(json.dumps({name: digest(ROOT / name) for name in names}, indent=1, sort_keys=True) + "\n")
-    print(f"Copied {len(names)} files from {app}")
+    print(f"Copied {len(names) + 1} files from {app}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,7 @@
+# The public keys the apps trust for the block lists and remote switches: one
+# per line, base64 (ECDSA P-256, SubjectPublicKeyInfo). A list signed by any of
+# them is accepted. Two keys are kept, so a lost one can be replaced.
+#
+# With no key here the apps download nothing and use the lists they came with.
+# Make the keys with tools/make_keys.sh in onebrowser-lists. Only public keys
+# belong in this file. Every app takes it from here when it's built.

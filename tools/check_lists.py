@@ -11,6 +11,8 @@ It checks the signature, the manifest (format, switches, every file listed with
 the right size and SHA-256, nothing missing, nothing extra) and then reads each
 file the way the apps do. Exit code 0 only if everything is right.
 """
+from __future__ import annotations
+
 import datetime
 import hashlib
 import json
@@ -56,6 +58,12 @@ NEVER_BLOCKED = {"google.com", "youtube.com", "apple.com", "microsoft.com", "git
 
 class Problem(Exception):
     pass
+
+
+def never_blocked(domains: set[str]) -> set[str]:
+    """The entries that would block a site in NEVER_BLOCKED: the apps match a domain and everything under it."""
+    parts = (host.split(".") for host in NEVER_BLOCKED)
+    return domains & {".".join(p[i:]) for p in parts for i in range(len(p))}
 
 
 def need(condition, message: str) -> None:
@@ -234,7 +242,8 @@ def check_contents(manifest: dict, files: dict[str, bytes]) -> str:
     need(ios == android, f"iOS and Android come from different builds ({len(ios ^ android)} domains differ)")
     popups = domain_file(files["ios/popup-domains.txt"], "ios/popup-domains.txt")
     need(len(popups) >= MINIMUM["popups"], f"ios/popup-domains.txt: only {len(popups)} domains")
-    need(not NEVER_BLOCKED & (ios | popups), f"the blocklist holds {sorted(NEVER_BLOCKED & (ios | popups))}")
+    bad = never_blocked(ios | popups)
+    need(not bad, f"the blocklist holds {sorted(bad)}")
     check_phishing(files["common/phishing.bin"])
     off = [name for name, on in sorted(switches.items()) if not on]
     return (f"{len(files)} files, {len(ios)} domains, {sum(i['rules'] for i in rules)} WebKit rules, "

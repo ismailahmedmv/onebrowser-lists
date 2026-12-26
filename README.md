@@ -93,7 +93,7 @@ everyone, either:
 - `tools/test_publish.py` tests signing and publishing with throwaway keys and a throwaway repo, without the internet.
 
 To rebuild without publishing: `tools/publish_lists.sh --build-only`. It needs
-Python 3.10 or later, Node with Playwright's Chromium (`npm install -g
+Python 3.9 or later, Node with Playwright's Chromium (`npm install -g
 playwright && npx playwright install chromium`), and a checkout of the app
 repo next to this one (or its folder in `ONEBROWSER_APP`).
 

@@ -10,6 +10,8 @@ privacy-browser next to this one. tools/publish.py runs the check before every
 build. lists/list-keys.txt, the public keys the apps trust, is copied too; what
 counts there is that both files have the same keys.
 """
+from __future__ import annotations
+
 import hashlib
 import json
 import os

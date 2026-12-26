@@ -69,13 +69,19 @@ Two keys are now in $FOLDER. Three things to do:
 
 $(cat "$FOLDER/public-keys.txt")
 
-2. Give GitHub the main key. This copies it:
+2. Give GitHub the main key. With GitHub's gh tool, this is all:
+
+     gh secret set LISTS_SIGNING_KEY --repo ismailahmedmv/onebrowser-lists < "$FOLDER/main-key.pem"
+
+   Without it, copy the key:
 
      pbcopy < "$FOLDER/main-key.pem"
 
    Then on github.com open onebrowser-lists > Settings > Secrets and variables >
    Actions > New repository secret. Name: LISTS_SIGNING_KEY. Secret: paste.
-   Press "Add secret". GitHub never shows it again.
+   Press "Add secret". GitHub never shows it again. Then empty the clipboard:
+
+     pbcopy < /dev/null
 
 3. Put the spare key somewhere safe and offline. Copy spare-key.pem to a USB
    stick, check that it's there, keep the stick in a safe place, and then

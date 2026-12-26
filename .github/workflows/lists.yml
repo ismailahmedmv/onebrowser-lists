@@ -3,9 +3,9 @@ name: Rebuild lists
 # Rebuilds, signs and publishes the lists every Monday. To start it by hand:
 # Actions tab > Rebuild lists > Run workflow.
 #
-# GitHub is free for public repos. While the repo is private the weekly run is
-# skipped, and a skipped job gets no machine, so it can't cost anything. A run
-# started by hand always runs.
+# GitHub is free for public repos. If the repo is ever made private the weekly
+# run is skipped, and a skipped job gets no machine, so it can't cost anything.
+# A run started by hand always runs.
 #
 # Every action is pinned to a commit, so nobody can change what runs here.
 on:
@@ -29,8 +29,9 @@ jobs:
   # Runs a browser and code from npm, so it gets neither the key nor the right
   # to change the repo.
   build:
-    # Compared as text, so that a missing answer counts as private.
-    if: github.event_name != 'schedule' || toJSON(github.event.repository.private) == 'false'
+    # Compared as text, so that a missing answer counts as public: the lists
+    # mustn't stop because GitHub left a field out.
+    if: github.event_name != 'schedule' || toJSON(github.event.repository.private) != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     permissions:
@@ -75,18 +76,30 @@ jobs:
       - name: Sign and publish
         env:
           LISTS_SIGNING_KEY: ${{ secrets.LISTS_SIGNING_KEY }}
+          ALLOW_SMALLER: ${{ inputs.allow_smaller }}
         run: |
           if [[ -z $LISTS_SIGNING_KEY ]]; then
-            echo "::warning::The lists were built and checked, but NOT published: the secret LISTS_SIGNING_KEY isn't set. See tools/make_keys.sh."
+            text="The lists were built and checked, but NOT published: the secret LISTS_SIGNING_KEY isn't set. See tools/make_keys.sh."
+            # Before the first publish that's expected. Afterwards the phones
+            # would go without new lists and nobody would notice.
+            if git ls-remote --exit-code origin refs/heads/published > /dev/null; then
+              echo "::error::$text"
+              exit 1
+            fi
+            echo "::warning::$text"
             exit 0
           fi
-          python3 tools/push.py
+          options=()
+          [[ $ALLOW_SMALLER != true ]] || options+=(--allow-smaller)
+          python3 tools/push.py "${options[@]}"
 
   # Runs nothing but GitHub's own command, because it may switch workflows on.
   look-after:
     needs: [build, publish]
     if: always() && github.event_name == 'schedule' && needs.build.result != 'skipped'
-    runs-on: ubuntu-26.04
+    # Not a numbered version: this job has to work even when the one the others
+    # use is gone, or nobody would hear about it.
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
@@ -110,15 +123,16 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="The weekly list build needs a look"
-          open=$(gh issue list --state open --limit 200 --json number,title \
+          # Only one that this job made: anyone can open an issue with this title.
+          open=$(gh issue list --state open --app github-actions --limit 200 --json number,title \
             --jq "map(select(.title == \"$title\"))[0].number // empty")
           if [[ $RESULT == success ]]; then
             [[ -z $open ]] || gh issue close "$open" --comment "This week's run worked: $RUN"
             exit 0
           fi
-          text="@$OWNER This week's run failed: $RUN
+          text="@$OWNER This week's run didn't finish as it should: $RUN
 
-          The run's page says why. The apps keep the lists they have until a run works again. If it was only a source that was down for a moment, next week's run closes this by itself."
+          The run's page says why, and whether new lists were published. The apps keep working with the last lists they got. If it was only a source that was down for a moment, next week's run closes this by itself."
           if [[ -n $open ]]; then
             gh issue comment "$open" --body "$text"
           else

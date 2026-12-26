@@ -2,6 +2,7 @@
 """Signs the lists in v1/ and publishes them on the branch `published`.
 
   python3 tools/push.py                   the set that tools/publish.py put in v1/
+  python3 tools/push.py --allow-smaller   the same, even if a list is much smaller than the published one
   python3 tools/push.py --switches-only   the set that's published now, with new switches
   python3 tools/push.py --check-key       only check that the signing key is there and right
 
@@ -15,6 +16,8 @@ from the file named in LISTS_SIGNING_KEY_FILE (on the Mac; normally
 
 Run it through tools/publish_lists.sh; only the workflow runs it directly.
 """
+from __future__ import annotations
+
 import argparse
 import datetime
 import json
@@ -80,7 +83,19 @@ def commit_stage() -> str:
         return git("commit-tree", tree, "-m", f"Lists published {day}", env=env).decode().strip()
 
 
-def push(switches_only: bool) -> None:
+def check_against_last(manifest: dict, last: published.Published | None, allow_smaller: bool) -> None:
+    """The build says these are fine, but it runs code from npm. What gets signed is checked here again."""
+    phishing = manifest.get("phishingBuilt", "")
+    check_lists.need(check_lists.days_since(phishing) > -1, f"phishingBuilt is in the future: {phishing}")
+    if last and last.manifest:  # Empty if its signature was wrong.
+        before = last.phishing_built()
+        # Written so that comparing the text compares the times.
+        check_lists.need(phishing >= before, f"the phishing list is of {phishing}, older than the published one of {before}")
+        if not allow_smaller:
+            check_lists.check_not_smaller(manifest, last.manifest)
+
+
+def push(switches_only: bool, allow_smaller: bool) -> None:
     private, public = signing_key()
     last = published.fetch()
     if last:
@@ -106,6 +121,7 @@ def push(switches_only: bool) -> None:
             sys.exit("There's nothing in v1/ to publish. Build the lists first: python3 tools/publish.py")
         shutil.copytree(ROOT / "v1", v1)
         manifest = json.loads((v1 / "manifest.json").read_bytes())
+        check_against_last(manifest, last, allow_smaller)
     shutil.copyfile(ROOT / "tools" / "published-readme.md", STAGE / "README.md")
     shutil.copyfile(ROOT / check_lists.NOTICES, STAGE / check_lists.NOTICES)
 
@@ -147,12 +163,13 @@ def main() -> None:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--switches-only", action="store_true", help="keep the published lists, change the switches")
     mode.add_argument("--check-key", action="store_true", help="only check the signing key")
+    ap.add_argument("--allow-smaller", action="store_true", help="accept lists much smaller than the published ones")
     args = ap.parse_args()
     try:
         if args.check_key:
             print("The signing key is right. Its public half:", signing_key()[1])
         else:
-            push(args.switches_only)
+            push(args.switches_only, args.allow_smaller)
     except (signing.SigningProblem, check_lists.Problem) as e:
         sys.exit(f"Nothing was published. {e}")
     except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError) as e:

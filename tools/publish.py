@@ -19,6 +19,8 @@ rejects: one bad selector stops WebKit loading a whole list.
 The new set is built in build/ and checked (tools/check_lists.py) before it
 replaces v1/, so a broken source never replaces good lists.
 """
+from __future__ import annotations
+
 import argparse
 import datetime
 import hashlib

@@ -3,6 +3,8 @@
 It holds v1/ with the licence notices and a short README, always as one single
 commit. main only has the tools and the switches.
 """
+from __future__ import annotations
+
 import hashlib
 import json
 import os

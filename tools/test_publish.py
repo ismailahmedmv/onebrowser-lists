@@ -348,6 +348,42 @@ class Publishing(unittest.TestCase):
         self.assertIn("size differs", self.run_tool("python3", "tools/push.py", ok=False))
         self.assertEqual(self.branches()["published"], self.good)
 
+    def test_build_is_checked_again_before_signing(self):
+        """The build runs code from npm, so its own word that all is well isn't enough."""
+        def build(change):
+            self.publish("--build-only")
+            path = self.work / "v1/manifest.json"
+            manifest = json.loads(path.read_text())
+            change(manifest)
+            path.write_text(json.dumps(manifest))
+
+        def much_less_phishing(manifest):
+            path = self.work / "v1/common/phishing.bin"
+            data = path.read_bytes()[: len(path.read_bytes()) // 2 // 8 * 8]
+            path.write_bytes(data)
+            manifest["files"]["common/phishing.bin"] = {"sha256": sha256(data), "size": len(data)}
+
+        build(lambda manifest: manifest.update(phishingBuilt="2020-01-01T00:00:00Z"))
+        self.assertIn("older than the published one", self.run_tool("python3", "tools/push.py", ok=False))
+        build(lambda manifest: manifest.update(phishingBuilt="2099-01-01T00:00:00Z"))
+        self.assertIn("in the future", self.run_tool("python3", "tools/push.py", ok=False))
+        self.make_phishing(24_000)
+        self.publish()
+        now = self.branches()["published"]
+        build(much_less_phishing)
+        self.assertIn("much smaller", self.run_tool("python3", "tools/push.py", ok=False))
+        self.assertEqual(self.branches()["published"], now)
+        self.run_tool("python3", "tools/push.py", "--allow-smaller")
+        self.assertNotEqual(self.branches()["published"], now)
+
+    def test_everyday_sites_are_never_blocked(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        self.addCleanup(sys.path.remove, str(ROOT / "tools"))
+        from check_lists import never_blocked
+        self.assertEqual(never_blocked({"ads.example.com", "githubusercontent.com", "google.com", "com"}),
+                         {"githubusercontent.com", "google.com", "com"})
+        self.assertEqual(never_blocked({"ads.google.com", "notgoogle.com"}), set())
+
     def test_time_always_goes_forward(self):
         self.set_manifest(built="2099-01-01T00:00:00Z")
         self.publish("--switches-only")

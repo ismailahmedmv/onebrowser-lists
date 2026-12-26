@@ -1,0 +1,11 @@
+# GitHub's own actions stop working when they get too old. Dependabot offers the
+# newer versions as pull requests, once a month in one go.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

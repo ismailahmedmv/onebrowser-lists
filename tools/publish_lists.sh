@@ -23,12 +23,14 @@ cd "$(dirname "$0")/.."
 
 MODE=all
 BUILD_ARGS=()
+PUSH_ARGS=()
 for arg in "$@"; do
   case $arg in
     --build-only) MODE=build ;;
     --switches-only) MODE=switches ;;
-    --keep-phishing | --allow-smaller) BUILD_ARGS+=("$arg") ;;
-    *) sed -n '2,20p' "$0"; exit 1 ;;
+    --keep-phishing) BUILD_ARGS+=("$arg") ;;
+    --allow-smaller) BUILD_ARGS+=("$arg"); PUSH_ARGS+=("$arg") ;;
+    *) sed -n '2,20p' tools/publish_lists.sh; exit 1 ;;
   esac
 done
 
@@ -56,6 +58,6 @@ if [[ $MODE == switches ]]; then
   python3 tools/push.py --switches-only
 else
   python3 tools/publish.py ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
-  python3 tools/push.py
+  python3 tools/push.py ${PUSH_ARGS[@]+"${PUSH_ARGS[@]}"}
 fi
 echo "Check what phones get, in about five minutes: python3 tools/check_lists.py --live"

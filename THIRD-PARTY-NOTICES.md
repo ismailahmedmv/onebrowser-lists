@@ -1,7 +1,8 @@
 # Third-party notices
 
-The files in `v1/` are made from other people's lists. This page gives their
-credit and licences. It covers those lists only, not the tools in this repo.
+The files in `v1/` (on the branch `published`) are made from other people's
+lists. This page gives their credit and licences. It covers those lists only.
+The tools that make them, on the main branch, are under the MIT License.
 
 ## EasyList and EasyPrivacy
 
@@ -12,8 +13,9 @@ credit and licences. It covers those lists only, not the tools in this repo.
 - Copyright (c) The EasyList authors: https://easylist.to/
 - Source: https://github.com/easylist/easylist
 - The authors offer the lists under the GNU General Public License version 3
-  or the Creative Commons Attribution-ShareAlike 3.0 Unported licence
-  (https://easylist.to/pages/licence.html). One Browser uses them under
+  or the Creative Commons Attribution-ShareAlike 3.0 Unported licence, or any
+  later version of either (https://easylist.to/pages/licence.html). One Browser
+  uses them under
   **Creative Commons Attribution-ShareAlike 3.0 Unported**:
   https://creativecommons.org/licenses/by-sa/3.0/
   (full text: https://creativecommons.org/licenses/by-sa/3.0/legalcode)
@@ -33,9 +35,9 @@ bytes of the SHA-256 of each name. Hosts that many people share are left out.
 
 MIT License
 
-Copyright (c) 2018-2025 Mitchell Krog - github.com/mitchellkrogza
-Copyright (c) 2018-2025 Nissar Chababy - github.com/funilrys
-Copyright (c) 2018-2025 Phishing.Database Contributors - github.com/Phishing-Database
+Copyright (c) 2018-2026 Mitchell Krog - github.com/mitchellkrogza
+Copyright (c) 2018-2026 Nissar Chababy - github.com/funilrys
+Copyright (c) 2018-2026 Phishing.Database Contributors - github.com/Phishing-Database
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
